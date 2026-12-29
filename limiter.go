@@ -15,7 +15,20 @@ type LimitCounter interface {
 	Get(key string, currentWindow, previousWindow time.Time) (int, int, error)
 }
 
+// NewRateLimiter creates a rate limiter with a default quota of requestLimit
+// requests per key per windowLength. Each request counts as one by default.
+// A zero quota rejects requests with the default increment. A positive limit
+// set with [WithRequestLimit] overrides the quota for that request.
+//
+// NewRateLimiter panics if requestLimit is negative or windowLength is non-positive.
 func NewRateLimiter(requestLimit int, windowLength time.Duration, options ...Option) *RateLimiter {
+	if requestLimit < 0 {
+		panic("httprate: requestLimit must be non-negative")
+	}
+	if windowLength <= 0 {
+		panic("httprate: windowLength must be positive")
+	}
+
 	rl := &RateLimiter{
 		requestLimit: requestLimit,
 		windowLength: windowLength,
@@ -181,7 +194,7 @@ func (l *RateLimiter) calculateRate(key string, requestLimit int) (bool, float64
 	return true, rate, nil
 }
 
-func setHeader(w http.ResponseWriter, key string, value string) {
+func setHeader(w http.ResponseWriter, key, value string) {
 	if key != "" {
 		w.Header().Set(key, value)
 	}
