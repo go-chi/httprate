@@ -99,6 +99,31 @@ func TestCanonicalizeIP(t *testing.T) {
 			ip:   "f:f:f:f:f:f:f:f",
 			want: "f:f:f:f::",
 		},
+		{
+			name: "zoned IPv6",
+			ip:   "fe80::1%eth0",
+			want: "fe80::%eth0",
+		},
+		{
+			name: "zoned IPv6 different zone",
+			ip:   "fe80::1%eth1",
+			want: "fe80::%eth1",
+		},
+		{
+			name: "zoned IPv6 uppercase address",
+			ip:   "FE80:DB8::1%eth0",
+			want: "fe80:db8::%eth0",
+		},
+		{
+			name: "zoned IPv6 empty zone unchanged",
+			ip:   "fe80::1%",
+			want: "fe80::1%",
+		},
+		{
+			name: "zoned mapped IPv4 unchanged",
+			ip:   "::ffff:192.0.2.1%eth0",
+			want: "::ffff:192.0.2.1%eth0",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

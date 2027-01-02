@@ -3,6 +3,7 @@ package httprate
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -57,6 +58,8 @@ func Key(key string) func(r *http.Request) (string, error) {
 //     address would let it rotate within its own /64 to win a fresh bucket per
 //     request and bypass a per-IP limit. Widen/narrow the prefix yourself if your
 //     clients are delegated a larger block (e.g. a /56 or /48).
+//   - Scoped IPv6 addresses retain their zone, keeping identical /64 prefixes
+//     on different interfaces in separate buckets.
 //   - Any other string, including "", is returned unchanged.
 //
 // httprate stays router-agnostic, so it does not resolve the client IP for you —
@@ -89,6 +92,18 @@ func CanonicalizeIP(ip string) string {
 	if !isIPv6 {
 		// Not an IP address at all
 		return ip
+	}
+
+	if strings.Contains(ip, "%") {
+		zoned, err := netip.ParseAddr(ip)
+		if err != nil || zoned.Is4In6() {
+			return ip
+		}
+		prefix, err := zoned.WithZone("").Prefix(64)
+		if err != nil {
+			return ip
+		}
+		return prefix.Addr().WithZone(zoned.Zone()).String()
 	}
 
 	ipv6 := net.ParseIP(ip)
