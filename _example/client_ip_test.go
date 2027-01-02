@@ -80,6 +80,35 @@ func TestLimitByClientIP_IPv6Bucket(t *testing.T) {
 	}
 }
 
+// TestLimitByClientIP_ZonedIPv6Bucket verifies that scoped link-local
+// addresses share a /64 bucket only within the same zone. Different interface
+// zones remain distinct because they can identify different networks.
+func TestLimitByClientIP_ZonedIPv6Bucket(t *testing.T) {
+	h := chain(
+		middleware.ClientIPFromRemoteAddr,
+		httprate.LimitBy(1, time.Minute, clientIPKey),
+		okHandler(),
+	)
+
+	for _, test := range []struct {
+		remoteAddr string
+		want       int
+	}{
+		{remoteAddr: "[fe80::1%eth0]:1111", want: http.StatusOK},
+		{remoteAddr: "[fe80::2%eth0]:2222", want: http.StatusTooManyRequests},
+		{remoteAddr: "[fe80::3%eth0]:3333", want: http.StatusTooManyRequests},
+		{remoteAddr: "[fe80::1%eth1]:4444", want: http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = test.remoteAddr
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != test.want {
+			t.Errorf("%s: status = %d, want %d", test.remoteAddr, rec.Code, test.want)
+		}
+	}
+}
+
 // TestLimitByClientIP_SpoofedXFF is the fix-in-action test. The server sits
 // behind a trusted proxy in 10.0.0.0/8 (ClientIPFromXFF). An attacker at
 // 203.0.113.5 prepends a forged X-Forwarded-For value on every request, hoping
